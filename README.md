@@ -52,11 +52,19 @@ Compose 运行 Nginx、Python FastAPI、独立 Redis 消费进程、SQL 数据�
 | 业务任务 | FastAPI 路由 | 页面 |
 |---|---|---|
 | 屋顶气象架位 | `/roof_gauges` /roof_gauges/tare-scale | `frontend/src/pages/roof_gauges.js` |
-| 三轴脉冲原始窗 | `/weight_windows` /weight_windows/note-window，/weight_windows/protect-window | `frontend/src/pages/weight_windows.js` |
+| 三轴脉冲原始窗 | `/weight_windows` /weight_windows/note-window，/weight_windows/amend-window，/weight_windows/protect-window | `frontend/src/pages/weight_windows.js` |
 | 鸟落脉冲复核 | `/artifact_flags` /artifact_flags/decompose，/artifact_flags/classify-pulse | `frontend/src/pages/artifact_flags.js` |
 | 有效雨列签发 | `/rain_series` /rain_series/publish-rain | `frontend/src/pages/rain_series.js` |
 
 SQL 实体与约束在 `backend/domain` 下维护。前端使用原生 ES modules。核心算子为 FastICA + 分位残差。标准化三路基线后用 FastICA 分解，取分量最大绝对值。末 12 条保留作 0.95 判别门槛。
+
+### 缺一路与补录
+
+- 探头偶尔晚报时，`note-window` 的三路读数可有一路写 `null`（或用 `{"1": 0.7, "底座": 0.2}` 指明路序）；至少两路即可登记，窗进入 `待判`。
+- 缺一路的窗只做**两路初筛**：取同秤历史中对应两路的已登记窗另建基线，分数记在 `screening_score`，只供值班巡查，不能用于签认。
+- `amend-window` 把晚到读数补进原窗（同一窗号再次 `note-window` 亦按补录处理）。补录后旧初筛分、旧三路分立刻作废（`compute_jobs.status=superseded`），排队一次**三路复核**；`classify-pulse` 只接受未失效的三路复核分析号。
+- 迟到的两路结果写入前会核对任务状态与窗状态，不会覆盖 `待判`／已出的三路分。
+- 计算任务先落 SQL 的 `compute_jobs` 表，Redis 仅作唤醒。worker 启动及周期巡检会把仍 `queued` 的任务重新投递，因此补录提交后即使排队中断，恢复后仍会补算该窗的三路分。
 
 设备读数为模拟信号。没有气象站外部传感器连接。
 

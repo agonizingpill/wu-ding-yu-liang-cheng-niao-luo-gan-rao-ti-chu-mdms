@@ -6,7 +6,7 @@ from core.db import transaction
 from core.records import scan
 from domain import weight_windows_service as service
 from domain.weight_windows_model import weight_windows
-from domain.weight_windows_schemas import NoteWindow, ProtectWindow
+from domain.weight_windows_schemas import AmendWindow, NoteWindow, ProtectWindow
 
 router = APIRouter()
 
@@ -22,6 +22,15 @@ def note_window(data: NoteWindow, user=Depends(actor)):
     with transaction() as conn:
         output = service.note_window(conn, user, data)
         record(conn, user, 'weight_windows.note_window')
+        return output
+
+
+@router.post('/weight_windows/amend-window')
+def amend_window(data: AmendWindow, user=Depends(actor)):
+    allow(user, ('operator', 'reviewer'))
+    with transaction() as conn:
+        output = service.amend_window(conn, user, data)
+        record(conn, user, 'weight_windows.amend_window')
         return output
 
 
